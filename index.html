@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Realistic Fireworks</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@600;700&display=swap" rel="stylesheet">
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: black;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+    }
+
+    #dog-container {
+      position: fixed;
+      bottom: 16px;
+      right: 16px;
+      width: 120px;
+      pointer-events: none; /* clicks pass through */
+      text-align: center;
+      z-index: 10;
+    }
+
+    #dog-container img {
+      width: 100%;
+    }
+
+    .speech {
+      background: rgba(255, 255, 255, 0.9);
+      color: black;
+      padding: 6px 10px;
+      border-radius: 12px;
+      font-family: 'Poppins', sans-serif;
+      font-size: 14px;
+      margin-bottom: 6px;
+      animation: bounce 2s infinite;
+    }
+
+    @keyframes bounce {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-4px); }
+    }
+
+    @media (max-width: 480px) {
+      #dog-container {
+        width: 90px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+
+  <div id="dog-container">
+    <img src="dog.gif" alt="Dog helper">
+    <div class="speech" id="dog-speech">Click anywhere</div>
+  </div>
+
+  <audio id="bg-music" src="audio/music.mp3" loop></audio>
+  <audio id="launch-sound" src="audio/launch.wav"></audio>
+  <audio id="explode-sound" src="audio/explotion.wav"></audio>
+
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    let textAlpha = 0;
+    const fadeSpeed = 0.005; // slower = smoother
+
+
+    function resize() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    class Particle {
+      constructor(x, y, vx, vy, color, size) {
+        this.x = x;
+        this.y = y;
+        this.vx = vx;
+        this.vy = vy;
+        this.color = color;
+        this.size = size;
+        this.life = 100;
+      }
+
+      update() {
+        this.x += this.vx;
+        this.y += this.vy;
+        this.vy += 0.03; // gravity
+        this.life--;
+      }
+
+      draw() {
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+        ctx.fillStyle = this.color;
+        ctx.fill();
+      }
+    }
+
+    let particles = [];
+
+    function randomColor() {
+      return `hsl(${Math.random() * 360}, 100%, 60%)`;
+    }
+
+    function createCircularFirework(x, y) {
+      const color = randomColor();
+      const count = 70; // smaller explosion
+      const speed = Math.random() * 2.5 + 2.5;
+
+      for (let i = 0; i < count; i++) {
+        const angle = (i / count) * Math.PI * 2;
+        const vx = Math.cos(angle) * speed + (Math.random() - 0.5) * 0.3;
+        const vy = Math.sin(angle) * speed + (Math.random() - 0.5) * 0.3;
+        particles.push(new Particle(x, y, vx, vy, color, Math.random() * 1.5 + 0.8));
+      }
+    }
+
+    class Rocket {
+      constructor(targetX, targetY) {
+        this.x = canvas.width / 2;
+        this.y = canvas.height;
+
+        this.targetX = targetX;
+        this.targetY = targetY;
+
+        const dx = targetX - this.x;
+        const dy = targetY - this.y;
+        const distance = Math.hypot(dx, dy);
+
+        const speed = 8;
+        this.vx = (dx / distance) * speed;
+        this.vy = (dy / distance) * speed;
+      }
+
+      update() {
+        this.x += this.vx;
+        this.y += this.vy;
+
+        // explode when close to target
+        if (Math.hypot(this.x - this.targetX, this.y - this.targetY) < 8) {
+          playExplodeSound();
+          createCircularFirework(this.x, this.y);
+          return true;
+        }
+        return false;
+      }
+
+      draw() {
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, 2, 0, Math.PI * 2);
+        ctx.fillStyle = 'white';
+        ctx.fill();
+      }
+    }
+
+    let rockets = [];
+
+    canvas.addEventListener('click', (e) => {
+      if (!musicStarted) {
+        bgMusic.play();
+        musicStarted = true;
+      }
+
+      playLaunchSound();
+      const rect = canvas.getBoundingClientRect();
+      const targetX = e.clientX - rect.left;
+      const targetY = e.clientY - rect.top;
+      rockets.push(new Rocket(targetX, targetY));
+
+    });
+
+    function launchRocket() {
+      rockets.push(new Rocket());
+    }
+
+    function animate() {
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      rockets.forEach((r, i) => {
+        if (r.update()) {
+          rockets.splice(i, 1);
+        } else {
+          r.draw();
+        }
+      });
+
+      particles.forEach((p, i) => {
+        p.update();
+        p.draw();
+        if (p.life <= 0) particles.splice(i, 1);
+      });
+
+      drawNewYearText();
+      requestAnimationFrame(animate);
+    }
+
+
+    setInterval(launchRocket, 900);
+    animate();
+
+    function drawNewYearText() {
+      if (textAlpha < 1) {
+        textAlpha += fadeSpeed;
+      }
+
+      ctx.save();
+      ctx.globalAlpha = textAlpha;
+      ctx.fillStyle = 'white';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowBlur = 20;
+      ctx.shadowColor = 'rgba(255,255,255,0.6)';
+
+      const fontSize = Math.min(canvas.width * 0.09, 64);
+      ctx.font = `bold ${fontSize}px Poppins`;
+      ctx.fillText('Happy New Year', canvas.width / 2, canvas.height / 2 - fontSize * 0.6);
+      ctx.fillText('2026 🎉', canvas.width / 2, canvas.height / 2 + fontSize * 0.6);
+      
+
+      ctx.restore();
+    }
+
+    const speech = document.getElementById('dog-speech');
+
+    let clickCount = 0;
+    let messageToggle = false;
+    let inactivityTimer;
+
+    // texts
+    const idleText = 'Click anywhere';
+    const textA = 'Nice one!';
+    const textB = 'This does not hurt my ears';
+
+    // reset inactivity timer
+    function resetInactivityTimer() {
+      clearTimeout(inactivityTimer);
+      inactivityTimer = setTimeout(() => {
+        speech.textContent = idleText;
+      }, 10000);
+    }
+
+    // listen for clicks (reuse existing canvas click behavior)
+    canvas.addEventListener('click', () => {
+      clickCount++;
+      resetInactivityTimer();
+
+      if (clickCount % 10 === 0) {
+        messageToggle = !messageToggle;
+        speech.textContent = messageToggle ? textA : textB;
+      }
+    });
+
+    // start idle timer on load
+    resetInactivityTimer();
+
+    const bgMusic = document.getElementById('bg-music');
+    const launchSound = document.getElementById('launch-sound');
+    const explodeSound = document.getElementById('explode-sound');
+
+    bgMusic.volume = 0.3;
+    launchSound.volume = 0.5;
+    explodeSound.volume = 0.6;
+
+    let musicStarted = false;
+
+    function playLaunchSound() {
+      launchSound.currentTime = 0;
+      launchSound.play();
+    }
+
+    function playExplodeSound() {
+      explodeSound.currentTime = 0;
+      explodeSound.play();
+    }
+
+  </script>
+
+ 
+</body>
+</html>
+<!-- Sound Effect by <a href="https://pixabay.com/users/delon_boomkin-32986949/?utm_source=link-attribution&utm_medium=referral&utm_campaign=music&utm_content=418600">Delon wisnujaya</a> from <a href="https://pixabay.com/sound-effects//?utm_source=link-attribution&utm_medium=referral&utm_campaign=music&utm_content=418600">Pixabay</a> -->
+<!-- Music by <a href="https://pixabay.com/users/original_soundtrack-50153119/?utm_source=link-attribution&utm_medium=referral&utm_campaign=music&utm_content=338898">Viacheslav Starostin</a> from <a href="https://pixabay.com//?utm_source=link-attribution&utm_medium=referral&utm_campaign=music&utm_content=338898">Pixabay</a> -->
